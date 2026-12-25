@@ -11,3 +11,9 @@
 - GitHub Actions auf v5 angehoben (Node-20- und setup-java-Warnung)
 - Jeder Push auf main baut eine Release-APK und veröffentlicht sie als GitHub-Release `v1.0.<Build>`
 - Fester Download-Link: `releases/latest/download/Wetter.apk`; gleicher Schlüssel wie bisher
+
+## 2026-12-25: Ladefehler behoben
+- Ursache: Präfix „wx“ für die temporäre Datei war zu kurz (mindestens 3 Zeichen), dadurch scheiterte jeder Abruf nach dem Laden
+- Fehlermeldungen unterscheiden: keine Internetverbindung, Wetterdienst antwortet nicht, interner Fehler (auch bei der Ortssuche)
+- Tests für Speichern/Laden und Fehlermeldungen ergänzt
+- Offen: Test mit echter Open-Meteo-Antwort (Tageslimit der API war erreicht), bisher nachgebaute Antwort

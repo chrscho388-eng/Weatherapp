@@ -74,7 +74,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 if (it.selected.id != p.id) it
                 else it.copy(
                     loading = false, weather = r.getOrNull() ?: it.weather,
-                    error = if (r.isFailure) "Aktualisieren nicht möglich. Bitte Internetverbindung prüfen." else null,
+                    error = r.exceptionOrNull()?.let(::errorText),
                 )
             }
             WeatherWidget.updateAll(c)
@@ -95,7 +95,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     results = list,
                     searchInfo = when {
-                        r.isFailure -> "Suche nicht möglich. Bitte Internetverbindung prüfen."
+                        r.isFailure -> errorText(r.exceptionOrNull()!!)
                         list.isEmpty() -> "Kein Ort gefunden."
                         else -> null
                     },

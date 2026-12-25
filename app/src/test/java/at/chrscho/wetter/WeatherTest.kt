@@ -3,6 +3,10 @@ package at.chrscho.wetter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.nio.file.Files
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -40,6 +44,28 @@ class WeatherTest {
         assertEquals(3.2, w.now(fetched).temp, 0.0)
         assertEquals(1.6, w.now(fetched + 2 * 3_600_000L).temp, 0.001)
         assertNull(w.now(fetched + 2 * 3_600_000L).pressure)
+    }
+
+    @Test fun speichernUndLaden() {
+        val dir = Files.createTempDirectory("wetter").toFile()
+        try {
+            val f = dir.resolve("w_graz.json")
+            assertNull(Store.read(f))
+            Store.write(f, dir, json, fetched)
+            assertEquals(Weather.parse(json, fetched), Store.read(f))
+            assertEquals(listOf("w_graz.json"), dir.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun fehlermeldungenUnterscheidenUrsache() {
+        assertEquals("Keine Internetverbindung.", errorText(Store.netException(UnknownHostException())))
+        assertEquals(
+            "Der Wetterdienst antwortet nicht. Bitte später erneut versuchen.",
+            errorText(Store.netException(SocketTimeoutException())),
+        )
+        assertEquals("Interner Fehler (IOException).", errorText(IOException("Speicher voll")))
     }
 
     @Test fun formate() {

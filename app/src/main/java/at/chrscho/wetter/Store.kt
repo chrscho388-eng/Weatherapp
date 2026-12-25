@@ -5,13 +5,26 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.NoRouteToHostException
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.util.Locale
 
 /** Eigener Ort ("" = Ort der App) und Darstellung eines Widgets. */
 data class WidgetConfig(val compact: Boolean = false, val placeId: String = "", val hourly: Boolean = false)
+
+/** Fehler beim Netzabruf. offline = Gerät ohne Verbindung, sonst liegt es am Wetterdienst. */
+class NetException(val offline: Boolean, message: String, cause: Throwable? = null) : IOException(message, cause)
+
+fun errorText(e: Throwable): String = when {
+    e is NetException && e.offline -> "Keine Internetverbindung."
+    e is NetException -> "Der Wetterdienst antwortet nicht. Bitte später erneut versuchen."
+    else -> "Interner Fehler (${e.javaClass.simpleName})."
+}
 
 object Store {
     private val GRAZ = Place("graz", "Graz", "Steiermark, Österreich", 47.0707, 15.4395)
@@ -69,10 +82,19 @@ object Store {
 
     private fun file(c: Context, id: String) = File(c.filesDir, "w_$id.json")
 
-    fun cached(c: Context, id: String): Weather? = runCatching {
-        val o = JSONObject(file(c, id).readText())
+    fun cached(c: Context, id: String): Weather? = read(file(c, id))
+
+    internal fun read(f: File): Weather? = runCatching {
+        val o = JSONObject(f.readText())
         Weather.parse(o.getString("data"), o.getLong("t"))
     }.getOrNull()
+
+    internal fun write(f: File, tmpDir: File, raw: String, fetched: Long) {
+        val tmp = File.createTempFile("wetter", null, tmpDir)
+        tmp.writeText(JSONObject().put("t", fetched).put("data", raw).toString())
+        tmp.copyTo(f, overwrite = true)
+        tmp.delete()
+    }
 
     fun clearCache(c: Context, id: String) { file(c, id).delete() }
 
@@ -90,10 +112,7 @@ object Store {
                 "&timezone=auto&forecast_days=7"
         )
         val w = Weather.parse(raw, now)
-        val tmp = File.createTempFile("wx", null, c.cacheDir)
-        tmp.writeText(JSONObject().put("t", now).put("data", raw).toString())
-        tmp.copyTo(file(c, p.id), overwrite = true)
-        tmp.delete()
+        write(file(c, p.id), c.cacheDir, raw, now)
         return w
     }
 
@@ -110,13 +129,21 @@ object Store {
 
     private fun coord(v: Double) = String.format(Locale.US, "%.4f", v)
 
+    internal fun netException(e: IOException) = NetException(
+        e is UnknownHostException || e is ConnectException || e is NoRouteToHostException, e.toString(), e,
+    )
+
     private fun get(url: String): String {
         val con = URL(url).openConnection() as HttpURLConnection
         con.connectTimeout = 15_000
         con.readTimeout = 15_000
         try {
-            if (con.responseCode != 200) error("Wetterdienst antwortet mit ${con.responseCode}")
+            if (con.responseCode != 200) throw NetException(false, "HTTP ${con.responseCode}")
             return con.inputStream.bufferedReader().use { it.readText() }
+        } catch (e: NetException) {
+            throw e
+        } catch (e: IOException) {
+            throw netException(e)
         } finally {
             con.disconnect()
         }
