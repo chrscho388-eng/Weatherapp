@@ -52,11 +52,14 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state
     private var loadJob: Job? = null
     private var searchJob: Job? = null
+    private var locateJob: Job? = null
 
     init { RefreshWorker.schedule(app) }
 
     /** Beim Öffnen der App: Standort nachziehen und veraltete Daten laden. */
     fun onResume() {
+        // Nach der Standortfreigabe kommt onResume, während die Suche schon läuft: nicht abbrechen.
+        if (locateJob?.isActive == true) return
         if (_state.value.selected.id == GPS_ID && hasLocationPermission()) locate()
         else refreshIfStale()
     }
@@ -177,15 +180,16 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
             val all = Store.places(c)
             val old = all.firstOrNull { it.id == GPS_ID }
             val moved = old == null || distance(old, loc) > MOVED_M
-            // Werte vom alten Standort nicht unter dem neuen Ortsnamen zeigen.
-            if (moved) Store.clearCache(c, GPS_ID)
             val label = name ?: old?.name?.takeUnless { moved } ?: "Mein Standort"
             val p = Place(GPS_ID, label, "Aktueller Standort", loc.latitude, loc.longitude)
-            Store.savePlaces(c, if (all.any { it.id == GPS_ID }) all.map { if (it.id == GPS_ID) p else it } else listOf(p) + all)
+            val list = if (old != null) all.map { if (it.id == GPS_ID) p else it } else listOf(p) + all
+            // Werte vom alten Standort nicht unter dem neuen Ortsnamen zeigen.
+            if (moved) Store.savePlacesAndClear(c, list, GPS_ID) else Store.savePlaces(c, list)
             Store.select(c, GPS_ID)
             _state.update { it.copy(places = Store.places(c), selected = p, weather = Store.cached(c, GPS_ID)) }
             refreshIfStale()
         }
+        locateJob = loadJob
     }
 
     fun checkUpdate() {

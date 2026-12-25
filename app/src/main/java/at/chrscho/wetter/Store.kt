@@ -106,6 +106,14 @@ object Store {
         }
     }
 
+    private val cacheLock = Any()
+
+    /** Speichert die Orte und verwirft die Werte eines verschobenen Orts, ohne dass ein laufender Abruf dazwischenkommt. */
+    fun savePlacesAndClear(c: Context, l: List<Place>, id: String) = synchronized(cacheLock) {
+        savePlaces(c, l)
+        clearCache(c, id)
+    }
+
     fun clearCache(c: Context, id: String) { file(c, id).delete() }
 
     /** Nach erreichtem Abruflimit 30 min lang nicht von selbst neu laden. */
@@ -129,7 +137,11 @@ object Store {
             throw e
         }
         val w = Weather.parse(raw, now)
-        write(file(c, p.id), c.filesDir, raw, now)
+        synchronized(cacheLock) {
+            // Hat sich der Standort während des Abrufs geändert, gehören die Werte zum alten Ort.
+            val current = places(c).firstOrNull { it.id == p.id }
+            if (current == null || current.lat == p.lat && current.lon == p.lon) write(file(c, p.id), c.filesDir, raw, now)
+        }
         return w
     }
 

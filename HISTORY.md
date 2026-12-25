@@ -29,3 +29,4 @@
 - Einstellungen zeigen die installierte Version und suchen per Button nach Updates (GitHub-Releases); neue Version wird geladen, Android öffnet die Installation
 - Neue Berechtigung REQUEST_INSTALL_PACKAGES, FileProvider für die geladene APK
 - Push auf main testet und baut nur noch (APK als Artefakt); Release nur per workflow_dispatch nach bestandener QA und Testfällen
+- Standort: Suche bricht nach der ersten Freigabe nicht mehr ab; ein laufender Hintergrundabruf speichert nach einem Ortswechsel keine Werte vom alten Ort
