@@ -6,3 +6,8 @@
 - Widget 6×2: „Kompakt“ (A) und „Umschaltbar“ (B, Tage | Stündlich mit 8 Stundenwerten), eigener Ort pro Widget
 - Daten: Open-Meteo, Zwischenspeicher als JSON-Datei, Aktualisierung über WorkManager
 - Build: GitHub Actions erzeugt Debug-APK als Artefakt „Wetter-APK“
+
+## 2026-12-25: Release-APK
+- GitHub Actions auf v5 angehoben (Node-20- und setup-java-Warnung)
+- Jeder Push auf main baut eine Release-APK und veröffentlicht sie als GitHub-Release `v1.0.<Build>`
+- Fester Download-Link: `releases/latest/download/Wetter.apk`; gleicher Schlüssel wie bisher
