@@ -35,3 +35,4 @@
 - Spalten füllen die ganze Höhe: Zeilen mit Gewichten, Schrift passt sich an (autoSize), auch wenn der Launcher das Widget skaliert
 - Tage: Höchst- und Tiefstwert nebeneinander, darunter Regenwahrscheinlichkeit; Stündlich: acht Stunden mit Regenwahrscheinlichkeit (ab 110 dp Höhe)
 - Kopfzeile etwas größer; Ansicht „Kompakt“ unverändert
+- Kopfzeile: Uhrzeit steht vor dem Wettertext, damit sie bei langen Texten nicht abgeschnitten wird; Umschalter etwas schmaler

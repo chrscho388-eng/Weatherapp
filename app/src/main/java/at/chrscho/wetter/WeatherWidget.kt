@@ -125,7 +125,7 @@ class WeatherWidget : AppWidgetProvider() {
                 fillHours(c, v, R.id.w_hours, w, s, count, small = true, rain = false)
                 fillDays(c, v, R.id.w_days, days.drop(1), w, s, small = true, rain = height >= 185, sub = height >= 150)
             } else {
-                v.setTextViewText(R.id.w_info, "${codeText(now.code)} · ${hm(w.localNow(w.fetched))}")
+                v.setTextViewText(R.id.w_info, "${hm(w.localNow(w.fetched))} · ${codeText(now.code)}")
                 v.setInt(R.id.w_tdays, "setBackgroundResource", if (cfg.hourly) R.drawable.pill_off else R.drawable.pill_on)
                 v.setInt(R.id.w_thours, "setBackgroundResource", if (cfg.hourly) R.drawable.pill_on else R.drawable.pill_off)
                 val on = 0xFF1B2A41.toInt()
