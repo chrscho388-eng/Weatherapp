@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
@@ -71,7 +72,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(screen != "main") { screen = "main" }
                 when (screen) {
                     "places" -> PlacesScreen(s, vm) { screen = "main" }
-                    "settings" -> SettingsScreen(s.settings, vm::save) { screen = "main" }
+                    "settings" -> SettingsScreen(s.settings, s.update, vm::save, vm::checkUpdate, vm::installUpdate) { screen = "main" }
                     else -> MainScreen(s, dark, vm::select, vm::refresh, { screen = "places" }, { screen = "settings" })
                 }
             }
@@ -182,7 +183,9 @@ private fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit)
     }
 
 @Composable
-private fun SettingsScreen(s: Settings, save: (Settings) -> Unit, back: () -> Unit) = Page("Einstellungen", back) {
+private fun SettingsScreen(
+    s: Settings, u: UpdateState, save: (Settings) -> Unit, check: () -> Unit, install: () -> Unit, back: () -> Unit,
+) = Page("Einstellungen", back) {
     Section("Temperatur")
     Chips(listOf("°C", "°F"), if (s.fahrenheit) 1 else 0) { save(s.copy(fahrenheit = it == 1)) }
     Section("Wind")
@@ -194,6 +197,13 @@ private fun SettingsScreen(s: Settings, save: (Settings) -> Unit, back: () -> Un
     Chips(listOf("30 min", "1 Stunde", "3 Stunden"), steps.indexOf(s.intervalMin)) { save(s.copy(intervalMin = steps[it])) }
     Section("Widget")
     Text("Ansicht und Ort legst du beim Hinzufügen fest. Später: Widget lange drücken und Einstellungen wählen.")
+    Section("App-Version")
+    val c = androidx.compose.ui.platform.LocalContext.current
+    Text("Installiert: ${remember { Updater.installed(c) }}")
+    androidx.compose.material3.Button(
+        if (u.version == null) check else install, Modifier.padding(top = 8.dp), enabled = !u.busy,
+    ) { Text(if (u.version == null) "Nach Updates suchen" else "Version ${u.version} installieren") }
+    u.info?.let { Text(it, Modifier.padding(top = 4.dp)) }
     Section("Datenquelle")
     Text("Wetterdaten von Open-Meteo.com, Lizenz CC BY 4.0", Modifier.padding(bottom = 32.dp))
 }

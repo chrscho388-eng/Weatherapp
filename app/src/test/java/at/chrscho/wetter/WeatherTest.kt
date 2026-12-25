@@ -95,6 +95,15 @@ class WeatherTest {
         assertEquals(23, nearestPoint(width, width, pad, 23))
     }
 
+    @Test fun updateVersionenVergleichen() {
+        assertEquals("1.0.12", Updater.versionOf("https://github.com/x/y/releases/tag/v1.0.12"))
+        assertNull(Updater.versionOf("https://github.com/x/y/releases"))
+        assertTrue(Updater.isNewer("1.0.10", "1.0.9"))
+        assertTrue(Updater.isNewer("1.1", "1.0.99"))
+        assertFalse(Updater.isNewer("1.0.4", "1.0.4"))
+        assertFalse(Updater.isNewer("1.0.4", "1.0.5"))
+    }
+
     @Test fun formate() {
         assertEquals("−3°", Settings().temp(-2.6))
         assertEquals("37°", Settings(fahrenheit = true).temp(3.0))

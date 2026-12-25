@@ -24,3 +24,8 @@
 - Diagramm: Antippen berücksichtigt den Rand und trifft die richtige Stunde
 - Abruflimit (429): eigener Hinweis, letzte Daten bleiben sichtbar, 30 min keine automatischen Abrufe; abgelehnte Verbindung gilt nicht mehr als „kein Internet“
 - Kleinigkeiten: zurückgestellte Uhr, fehlende Windrichtung, Zwischenspeicher wird in einem Schritt ersetzt; Tests ergänzt
+
+## 2026-12-25: Update-Button, gebündelte Releases
+- Einstellungen zeigen die installierte Version und suchen per Button nach Updates (GitHub-Releases); neue Version wird geladen, Android öffnet die Installation
+- Neue Berechtigung REQUEST_INSTALL_PACKAGES, FileProvider für die geladene APK
+- Push auf main testet und baut nur noch (APK als Artefakt); Release nur per workflow_dispatch nach bestandener QA und Testfällen

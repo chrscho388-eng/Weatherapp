@@ -38,7 +38,11 @@ data class UiState(
     val error: String? = null,
     val results: List<Place> = emptyList(),
     val searchInfo: String? = null,
+    val update: UpdateState = UpdateState(),
 )
+
+/** version = gefundene neuere Version, info = Meldung unter dem Button. */
+data class UpdateState(val version: String? = null, val busy: Boolean = false, val info: String? = null)
 
 class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     private val c: Context get() = getApplication()
@@ -183,6 +187,35 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
             refreshIfStale()
         }
     }
+
+    fun checkUpdate() {
+        if (_state.value.update.busy) return
+        viewModelScope.launch {
+            setUpdate(UpdateState(busy = true, info = "Suche nach Updates …"))
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.check(c) } }
+            setUpdate(
+                r.fold(
+                    { v -> if (v == null) UpdateState(info = "Die App ist aktuell.") else UpdateState(v, info = "Version $v ist verfügbar.") },
+                    { UpdateState(info = Updater.errorText(it)) },
+                )
+            )
+        }
+    }
+
+    fun installUpdate() {
+        val u = _state.value.update
+        val v = u.version ?: return
+        if (u.busy) return
+        viewModelScope.launch {
+            setUpdate(UpdateState(v, busy = true, info = "Version $v wird geladen …"))
+            val r = withContext(Dispatchers.IO) { runCatching { Updater.download(c, v) } }
+                .mapCatching { Updater.install(c, it) }
+            val info = r.exceptionOrNull()?.let(Updater::errorText) ?: "Bitte die Installation bestätigen."
+            setUpdate(UpdateState(v, info = info))
+        }
+    }
+
+    private fun setUpdate(u: UpdateState) = _state.update { it.copy(update = u) }
 
     private fun distance(p: Place, l: Location): Float =
         FloatArray(1).also { Location.distanceBetween(p.lat, p.lon, l.latitude, l.longitude, it) }[0]
