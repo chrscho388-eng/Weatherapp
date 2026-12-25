@@ -15,6 +15,13 @@ const val GPS_ID = "gps"
 
 data class Place(val id: String, val name: String, val region: String, val lat: Double, val lon: Double)
 
+/** Nächster Ort nach current, reihum. null, wenn es nichts zu wechseln gibt. */
+fun nextPlace(list: List<Place>, current: String): Place? {
+    if (list.isEmpty()) return null
+    val next = list[(list.indexOfFirst { it.id == current } + 1) % list.size]
+    return next.takeIf { it.id != current }
+}
+
 data class Hour(
     val time: LocalDateTime, val temp: Double, val feels: Double, val rainProb: Int, val rain: Double,
     val code: Int, val wind: Double, val humidity: Int, val isDay: Boolean,

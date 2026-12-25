@@ -36,3 +36,10 @@
 - Tage: Höchst- und Tiefstwert nebeneinander, darunter Regenwahrscheinlichkeit; Stündlich: acht Stunden mit Regenwahrscheinlichkeit (ab 110 dp Höhe)
 - Kopfzeile etwas größer; Ansicht „Kompakt“ unverändert
 - Kopfzeile: Uhrzeit steht vor dem Wettertext, damit sie bei langen Texten nicht abgeschnitten wird; Umschalter etwas schmaler
+
+## 2026-12-25: Orte im Widget wechseln
+- Tippen auf den Ortsnamen (bei „Kompakt“ auf das linke Feld) zeigt den nächsten Ort der Widget-Liste, Pfeil nur bei mehreren Orten; jedes Widget merkt sich seinen Ort
+- Lupe im Widget „Umschaltbar“ öffnet ein Suchfenster (PlaceSearchActivity); der Ort kommt in App- und Widget-Liste und erscheint sofort
+- Einstellungen › Orte im Widget: eigene Liste für alle Widgets, sortieren, entfernen, hinzufügen; Startwert sind alle gespeicherten Orte
+- Hintergrundabruf lädt alle gespeicherten Orte, der Sofortabruf nur veraltete
+- Umschalter heißt „Tage | Std.“

@@ -38,6 +38,7 @@ data class UiState(
     val error: String? = null,
     val results: List<Place> = emptyList(),
     val searchInfo: String? = null,
+    val widgetPlaces: List<Place> = emptyList(),
     val update: UpdateState = UpdateState(),
 )
 
@@ -58,6 +59,8 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Beim Öffnen der App: Standort nachziehen und veraltete Daten laden. */
     fun onResume() {
+        // Das Suchfenster des Widgets kann inzwischen Orte ergänzt haben.
+        _state.update { it.copy(places = Store.places(c), widgetPlaces = Store.widgetPlaces(c)) }
         // Nach der Standortfreigabe kommt onResume, während die Suche schon läuft: nicht abbrechen.
         if (locateJob?.isActive == true) return
         if (_state.value.selected.id == GPS_ID && hasLocationPermission()) locate()
@@ -132,8 +135,11 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     fun remove(p: Place) {
         val rest = Store.places(c).filter { it.id != p.id }
         if (rest.isEmpty()) return
+        val widget = Store.widgetPlaces(c).filter { it.id != p.id }
         Store.savePlaces(c, rest)
+        Store.saveWidgetPlaces(c, widget)
         Store.clearCache(c, p.id)
+        _state.update { it.copy(widgetPlaces = widget) }
         if (_state.value.selected.id == p.id) select(rest.first().id)
         else _state.update { it.copy(places = rest) }
         WeatherWidget.updateAll(c)
@@ -146,6 +152,37 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         l.add(i - 1, l.removeAt(i))
         Store.savePlaces(c, l)
         _state.update { it.copy(places = l) }
+    }
+
+    /** Ort in die Widget-Liste aufnehmen; mit widgetId zeigt dieses Widget ihn sofort. */
+    fun addToWidget(p: Place, widgetId: Int = 0) {
+        Store.addWidgetPlace(c, p)
+        if (widgetId != 0) Store.saveWidget(c, widgetId, Store.widget(c, widgetId).copy(placeId = p.id))
+        _state.update { it.copy(places = Store.places(c)) }
+        search("")
+        showWidgetPlaces(Store.widgetPlaces(c))
+        RefreshWorker.runNow(c)
+    }
+
+    fun removeFromWidget(p: Place) {
+        val rest = Store.widgetPlaces(c).filter { it.id != p.id }
+        if (rest.isEmpty()) return
+        Store.saveWidgetPlaces(c, rest)
+        showWidgetPlaces(rest)
+    }
+
+    fun moveUpInWidget(p: Place) {
+        val l = Store.widgetPlaces(c).toMutableList()
+        val i = l.indexOfFirst { it.id == p.id }
+        if (i <= 0) return
+        l.add(i - 1, l.removeAt(i))
+        Store.saveWidgetPlaces(c, l)
+        showWidgetPlaces(l)
+    }
+
+    private fun showWidgetPlaces(l: List<Place>) {
+        _state.update { it.copy(widgetPlaces = l) }
+        WeatherWidget.updateAll(c)
     }
 
     fun save(s: Settings) {

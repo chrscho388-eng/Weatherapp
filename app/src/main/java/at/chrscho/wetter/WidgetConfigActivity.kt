@@ -43,8 +43,8 @@ class WidgetConfigActivity : ComponentActivity() {
                         Choice("Umschaltbar", "Tage oder stündlich, größer und luftiger", !cfg.compact) { cfg = cfg.copy(compact = false) }
                         Choice("Kompakt", "Heute, 8 Stunden und 5 Tage gleichzeitig", cfg.compact) { cfg = cfg.copy(compact = true) }
                         Section("Ort")
-                        Choice("Wie in der App", "Folgt dem dort gewählten Ort", cfg.placeId == "") { cfg = cfg.copy(placeId = "") }
-                        Store.places(this@WidgetConfigActivity).forEach { p ->
+                        Choice("Wie in der App", "Folgt dem dort gewählten Ort, bis du im Widget wechselst", cfg.placeId == "") { cfg = cfg.copy(placeId = "") }
+                        Store.widgetPlaces(this@WidgetConfigActivity).forEach { p ->
                             Choice(p.name, p.region, cfg.placeId == p.id) { cfg = cfg.copy(placeId = p.id) }
                         }
                         Button(

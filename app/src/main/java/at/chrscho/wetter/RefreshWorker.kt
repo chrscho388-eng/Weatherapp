@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -17,9 +18,16 @@ import java.util.concurrent.TimeUnit
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c = applicationContext
-        val places = (WeatherWidget.ids(c).map { Store.widgetPlace(c, it) } + Store.selected(c)).distinctBy { it.id }
-        val errors = if (Store.limitPause(c)) emptyList()
-        else places.mapNotNull { runCatching { Store.fetch(c, it) }.exceptionOrNull() }
+        val shown = WeatherWidget.ids(c).map { Store.widgetPlace(c, it) }
+        // Alle gespeicherten Orte, damit der Wechsel im Widget sofort und auch offline klappt.
+        val places = (shown + Store.selected(c) + Store.widgetPlaces(c) + Store.places(c)).distinctBy { it.id }
+            .filter { !inputData.getBoolean(STALE_ONLY, false) || Store.cached(c, it.id)?.isStale() != false }
+        val errors = mutableListOf<Throwable>()
+        for (p in places) {
+            if (isStopped || Store.limitPause(c)) break
+            runCatching { Store.fetch(c, p) }.exceptionOrNull()?.let { errors += it }
+            if (shown.any { it.id == p.id }) WeatherWidget.updateAll(c)
+        }
         WeatherWidget.updateAll(c)
         // Beim Abruflimit nicht wiederholen, sondern auf den nächsten regulären Abruf warten.
         val done = errors.isEmpty() || errors.any { it is NetException && it.limit }
@@ -27,6 +35,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     companion object {
+        private const val STALE_ONLY = "stale"
         private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
         fun schedule(c: Context) {
@@ -35,9 +44,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             WorkManager.getInstance(c).enqueueUniquePeriodicWork("refresh", ExistingPeriodicWorkPolicy.UPDATE, work)
         }
 
+        /** Lädt sofort alle Orte mit veralteten oder fehlenden Daten. */
         fun runNow(c: Context) {
-            val work = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online).build()
-            WorkManager.getInstance(c).enqueueUniqueWork("refresh-now", ExistingWorkPolicy.KEEP, work)
+            val work = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online)
+                .setInputData(workDataOf(STALE_ONLY to true)).build()
+            WorkManager.getInstance(c).enqueueUniqueWork("refresh-now", ExistingWorkPolicy.REPLACE, work)
         }
     }
 }

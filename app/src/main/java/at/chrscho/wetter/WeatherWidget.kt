@@ -56,6 +56,11 @@ class WeatherWidget : AppWidgetProvider() {
         if (id != 0 && (intent.action == ACTION_DAYS || intent.action == ACTION_HOURS)) {
             Store.saveWidget(context, id, Store.widget(context, id).copy(hourly = intent.action == ACTION_HOURS))
             render(context, AppWidgetManager.getInstance(context), id)
+        } else if (id != 0 && intent.action == ACTION_NEXT) {
+            val next = nextPlace(Store.widgetPlaces(context), Store.widgetPlace(context, id).id) ?: return
+            Store.saveWidget(context, id, Store.widget(context, id).copy(placeId = next.id))
+            render(context, AppWidgetManager.getInstance(context), id)
+            if (Store.cached(context, next.id)?.isStale() != false) RefreshWorker.runNow(context)
         } else if (intent.action == ACTION_TICK) {
             updateAll(context)
         } else {
@@ -66,6 +71,7 @@ class WeatherWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_DAYS = "at.chrscho.wetter.DAYS"
         private const val ACTION_HOURS = "at.chrscho.wetter.HOURS"
+        private const val ACTION_NEXT = "at.chrscho.wetter.NEXT"
         private const val ACTION_TICK = "at.chrscho.wetter.TICK"
         private const val HOUR_COUNT = 8
         private const val TICK_MS = 30 * 60_000L
@@ -97,11 +103,16 @@ class WeatherWidget : AppWidgetProvider() {
                 c, id, Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, place.id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+            val next = nextPlace(Store.widgetPlaces(c), place.id)
+            val change = if (next == null) open else toggle(c, id, ACTION_NEXT)
             val days = w?.nextDays().orEmpty()
             if (w == null || days.isEmpty()) {
                 val v = RemoteViews(c.packageName, R.layout.widget_empty)
                 v.setTextViewText(R.id.w_empty, "${place.name}: noch keine Daten. Tippen zum Öffnen.")
                 v.setOnClickPendingIntent(android.R.id.background, open)
+                v.setViewVisibility(R.id.w_change, if (next == null) View.GONE else View.VISIBLE)
+                v.setTextViewText(R.id.w_change, "Weiter zu ${next?.name}")
+                v.setOnClickPendingIntent(R.id.w_change, change)
                 m.updateAppWidget(id, v)
                 return
             }
@@ -114,6 +125,9 @@ class WeatherWidget : AppWidgetProvider() {
             v.setInt(android.R.id.background, "setBackgroundResource", backgroundOf(skyOf(now.code, now.isDay)))
             v.setOnClickPendingIntent(android.R.id.background, open)
             v.setTextViewText(R.id.w_place, place.name)
+            v.setTextViewCompoundDrawablesRelative(R.id.w_place, 0, 0, if (next == null) 0 else R.drawable.ic_next, 0)
+            v.setOnClickPendingIntent(R.id.w_change, change)
+            v.setContentDescription(R.id.w_place, if (next == null) place.name else "${place.name}, tippen für ${next.name}")
             v.setTextViewText(R.id.w_temp, s.temp(now.temp))
             v.setImageViewResource(R.id.w_icon, iconOf(now.code, now.isDay))
 
@@ -132,6 +146,15 @@ class WeatherWidget : AppWidgetProvider() {
                 val off = 0xFFFFFFFF.toInt()
                 v.setTextColor(R.id.w_tdays, if (cfg.hourly) off else on)
                 v.setTextColor(R.id.w_thours, if (cfg.hourly) on else off)
+                v.setOnClickPendingIntent(
+                    R.id.w_search,
+                    PendingIntent.getActivity(
+                        c, id,
+                        Intent(c, PlaceSearchActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
                 v.setOnClickPendingIntent(R.id.w_tdays, toggle(c, id, ACTION_DAYS))
                 v.setOnClickPendingIntent(R.id.w_thours, toggle(c, id, ACTION_HOURS))
                 val rain = height >= 110

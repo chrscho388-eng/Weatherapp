@@ -104,6 +104,15 @@ class WeatherTest {
         assertFalse(Updater.isNewer("1.0.4", "1.0.5"))
     }
 
+    @Test fun widgetWechseltReihum() {
+        val (a, b, x) = listOf("a", "b", "x").map { Place(it, it, "", 0.0, 0.0) }
+        assertEquals("b", nextPlace(listOf(a, b, x), "a")?.id)
+        assertEquals("a", nextPlace(listOf(a, b, x), "x")?.id)
+        assertEquals("a", nextPlace(listOf(a, b), "fehlt")?.id)
+        assertNull(nextPlace(listOf(a), "a"))
+        assertNull(nextPlace(emptyList(), "a"))
+    }
+
     @Test fun formate() {
         assertEquals("−3°", Settings().temp(-2.6))
         assertEquals("37°", Settings(fahrenheit = true).temp(3.0))

@@ -83,7 +83,32 @@ object Store {
 
     fun widgetPlace(c: Context, id: Int): Place {
         val pid = widget(c, id).placeId
-        return places(c).firstOrNull { it.id == pid } ?: selected(c)
+        if (pid == "") return selected(c)
+        val list = widgetPlaces(c)
+        return list.firstOrNull { it.id == pid } ?: list.firstOrNull() ?: selected(c)
+    }
+
+    /** Orte, zwischen denen die Widgets wechseln. Beim ersten Mal alle gespeicherten Orte. */
+    fun widgetPlaces(c: Context): List<Place> {
+        val all = places(c)
+        val raw = prefs(c).getString("wplaces", null)
+        if (raw == null) {
+            saveWidgetPlaces(c, all)
+            return all
+        }
+        val ids = JSONArray(raw)
+        return (0 until ids.length()).mapNotNull { i -> all.firstOrNull { it.id == ids.getString(i) } }
+    }
+
+    fun saveWidgetPlaces(c: Context, list: List<Place>) =
+        prefs(c).edit().putString("wplaces", JSONArray(list.map { it.id }).toString()).apply()
+
+    /** Nimmt den Ort in die Orte der App und in die Liste der Widgets auf. */
+    fun addWidgetPlace(c: Context, p: Place) {
+        val list = widgetPlaces(c)
+        val all = places(c)
+        if (all.none { it.id == p.id }) savePlaces(c, all + p)
+        if (list.none { it.id == p.id }) saveWidgetPlaces(c, list + p)
     }
 
     private fun file(c: Context, id: String) = File(c.filesDir, "w_$id.json")

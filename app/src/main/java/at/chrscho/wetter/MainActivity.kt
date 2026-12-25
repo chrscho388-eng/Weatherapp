@@ -25,6 +25,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
@@ -69,10 +71,14 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(style, style)
             }
             AppTheme(s.settings.theme) {
-                BackHandler(screen != "main") { screen = "main" }
+                val closeWidgetPlaces = { vm.search(""); screen = "settings" }
+                BackHandler(screen != "main") { if (screen == "widget") closeWidgetPlaces() else screen = "main" }
                 when (screen) {
                     "places" -> PlacesScreen(s, vm) { screen = "main" }
-                    "settings" -> SettingsScreen(s.settings, s.update, vm::save, vm::checkUpdate, vm::installUpdate) { screen = "main" }
+                    "widget" -> WidgetPlacesScreen(s, vm, closeWidgetPlaces)
+                    "settings" -> SettingsScreen(
+                        s.settings, s.update, vm::save, vm::checkUpdate, vm::installUpdate, { screen = "widget" },
+                    ) { screen = "main" }
                     else -> MainScreen(s, dark, vm::select, vm::refresh, { screen = "places" }, { screen = "settings" })
                 }
             }
@@ -153,15 +159,8 @@ private fun PlacesScreen(s: UiState, vm: WeatherViewModel, back: () -> Unit) = P
         Text("Aktueller Standort", Modifier.padding(start = 8.dp))
     }
     s.searchInfo?.let { Text(it, Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.error) }
-    if (s.results.isNotEmpty()) {
-        Section("Suchergebnisse")
-        s.results.forEach { p ->
-            Column(Modifier.fillMaxWidth().clickable { vm.add(p); back() }.padding(vertical = 10.dp)) {
-                Text(p.name)
-                Text(p.region, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
+    if (s.results.isNotEmpty()) Section("Suchergebnisse")
+    PlaceResults(s.results) { vm.add(it); back() }
     Section("Gespeicherte Orte")
     s.places.forEachIndexed { i, p ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -177,6 +176,58 @@ private fun PlacesScreen(s: UiState, vm: WeatherViewModel, back: () -> Unit) = P
 }
 
 @Composable
+fun PlaceResults(results: List<Place>, pick: (Place) -> Unit) = Column {
+    results.forEach { p ->
+        Column(Modifier.fillMaxWidth().clickable { pick(p) }.padding(vertical = 10.dp)) { PlaceText(p) }
+    }
+}
+
+@Composable
+private fun PlaceText(p: Place) {
+    Text(p.name)
+    Text(p.region, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun WidgetPlacesScreen(s: UiState, vm: WeatherViewModel, back: () -> Unit) = Page("Orte im Widget", back) {
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    Text("Tippen auf den Ortsnamen im Widget wechselt in dieser Reihenfolge. Die Liste gilt für alle Widgets.")
+    Section("Im Widget")
+    s.widgetPlaces.forEachIndexed { i, p ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) { PlaceText(p) }
+            if (i > 0) IconButton({ vm.moveUpInWidget(p) }) { Icon(Icons.Filled.KeyboardArrowUp, "${p.name} nach oben") }
+            if (s.widgetPlaces.size > 1) {
+                IconButton({ vm.removeFromWidget(p) }) { Icon(Icons.Filled.Close, "${p.name} aus dem Widget entfernen") }
+            }
+        }
+        HorizontalDivider()
+    }
+    val others = s.places.filter { p -> s.widgetPlaces.none { it.id == p.id } }
+    if (others.isNotEmpty()) Section("Weitere Orte aus der App")
+    others.forEach { p ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) { PlaceText(p) }
+            IconButton({ vm.addToWidget(p) }) { Icon(Icons.Filled.Add, "${p.name} ins Widget aufnehmen") }
+        }
+        HorizontalDivider()
+    }
+    if (searching) {
+        OutlinedTextField(
+            query, { query = it; vm.search(it) }, Modifier.fillMaxWidth().padding(top = 16.dp),
+            label = { Text("Ort suchen") }, singleLine = true,
+        )
+        s.searchInfo?.let { Text(it, Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.error) }
+        PlaceResults(s.results) { vm.addToWidget(it); query = ""; searching = false }
+    } else {
+        androidx.compose.material3.Button({ searching = true }, Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
+            Text("Ort suchen und hinzufügen")
+        }
+    }
+}
+
+@Composable
 private fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) =
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, o -> FilterChip(i == selected, { onSelect(i) }, { Text(o) }) }
@@ -184,7 +235,8 @@ private fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit)
 
 @Composable
 private fun SettingsScreen(
-    s: Settings, u: UpdateState, save: (Settings) -> Unit, check: () -> Unit, install: () -> Unit, back: () -> Unit,
+    s: Settings, u: UpdateState, save: (Settings) -> Unit, check: () -> Unit, install: () -> Unit,
+    widgetPlaces: () -> Unit, back: () -> Unit,
 ) = Page("Einstellungen", back) {
     Section("Temperatur")
     Chips(listOf("°C", "°F"), if (s.fahrenheit) 1 else 0) { save(s.copy(fahrenheit = it == 1)) }
@@ -197,6 +249,7 @@ private fun SettingsScreen(
     Chips(listOf("30 min", "1 Stunde", "3 Stunden"), steps.indexOf(s.intervalMin)) { save(s.copy(intervalMin = steps[it])) }
     Section("Widget")
     Text("Ansicht und Ort legst du beim Hinzufügen fest. Später: Widget lange drücken und Einstellungen wählen.")
+    FilledTonalButton(widgetPlaces, Modifier.padding(top = 8.dp)) { Text("Orte im Widget") }
     Section("App-Version")
     val c = androidx.compose.ui.platform.LocalContext.current
     Text("Installiert: ${remember { Updater.installed(c) }}")
