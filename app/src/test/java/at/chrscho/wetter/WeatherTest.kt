@@ -1,0 +1,51 @@
+package at.chrscho.wetter
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+class WeatherTest {
+    private val start = LocalDate.of(2026, 12, 25)
+    private val fetched = start.atTime(13, 20).toEpochSecond(ZoneOffset.UTC) * 1000 // 14:20 Ortszeit
+
+    private fun arr(n: Int, f: (Int) -> Any) = (0 until n).joinToString(",", "[", "]") { f(it).toString() }
+
+    private val json = """{"utc_offset_seconds":3600,
+      "current":{"time":"2026-12-25T14:15","temperature_2m":3.2,"relative_humidity_2m":78,"apparent_temperature":-0.4,
+        "is_day":1,"weather_code":2,"pressure_msl":1021.3,"wind_speed_10m":12.0,"wind_direction_10m":315,"wind_gusts_10m":20.0},
+      "hourly":{"time":${arr(168) { "\"" + start.atStartOfDay().plusHours(it.toLong()) + "\"" }},
+        "temperature_2m":${arr(168) { it / 10.0 }},"precipitation_probability":${arr(168) { if (it == 15) "null" else it % 100 }}},
+      "daily":{"time":${arr(7) { "\"" + start.plusDays(it.toLong()) + "\"" }},"weather_code":${arr(7) { 61 }},
+        "temperature_2m_max":${arr(7) { 5 }},"temperature_2m_min":${arr(7) { -2.5 }},
+        "sunrise":${arr(7) { "\"" + start.plusDays(it.toLong()) + "T07:41\"" }},
+        "sunset":${arr(7) { "\"" + start.plusDays(it.toLong()) + "T16:13\"" }}}}"""
+
+    @Test fun stundenBeginnenJetztUndSindStuendlich() {
+        val h = Weather.parse(json, fetched).nextHours(8, fetched)
+        assertEquals((14..21).toList(), h.map { it.time.hour })
+        assertEquals(0, h[1].rainProb)
+    }
+
+    @Test fun heuteUndFuenfTage() {
+        val w = Weather.parse(json, fetched)
+        assertEquals(6, w.nextDays(fetched).size)
+        assertEquals("Heute", dayName(w.nextDays(fetched)[0].date, start))
+        assertEquals(start.plusDays(1), w.nextDays(fetched + 12 * 3_600_000L)[0].date)
+    }
+
+    @Test fun alteDatenNutzenVorhersage() {
+        val w = Weather.parse(json, fetched)
+        assertEquals(3.2, w.now(fetched).temp, 0.0)
+        assertEquals(1.6, w.now(fetched + 2 * 3_600_000L).temp, 0.001)
+        assertNull(w.now(fetched + 2 * 3_600_000L).pressure)
+    }
+
+    @Test fun formate() {
+        assertEquals("−3°", Settings().temp(-2.6))
+        assertEquals("37°", Settings(fahrenheit = true).temp(3.0))
+        assertEquals("NW", compass(315))
+        assertEquals("N", compass(350))
+    }
+}

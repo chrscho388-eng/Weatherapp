@@ -1,0 +1,191 @@
+package at.chrscho.wetter
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.os.CancellationSignal
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import kotlin.coroutines.resume
+
+data class UiState(
+    val places: List<Place>,
+    val selected: Place,
+    val weather: Weather?,
+    val settings: Settings,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val results: List<Place> = emptyList(),
+    val searchInfo: String? = null,
+)
+
+class WeatherViewModel(app: Application) : AndroidViewModel(app) {
+    private val c: Context get() = getApplication()
+    private val _state = MutableStateFlow(
+        Store.selected(app).let { UiState(Store.places(app), it, Store.cached(app, it.id), Store.settings(app)) }
+    )
+    val state: StateFlow<UiState> = _state
+    private var loadJob: Job? = null
+    private var searchJob: Job? = null
+
+    init { RefreshWorker.schedule(app) }
+
+    /** Beim Öffnen der App: Standort nachziehen und veraltete Daten laden. */
+    fun onResume() {
+        if (_state.value.selected.id == GPS_ID && hasLocationPermission()) locate()
+        else if (_state.value.weather?.isStale() != false) refresh()
+    }
+
+    fun select(id: String) {
+        val p = Store.places(c).firstOrNull { it.id == id } ?: return
+        loadJob?.cancel()
+        Store.select(c, id)
+        _state.update {
+            it.copy(places = Store.places(c), selected = p, weather = Store.cached(c, id), loading = false, error = null)
+        }
+        if (_state.value.weather?.isStale() != false) refresh() else WeatherWidget.updateAll(c)
+    }
+
+    fun refresh() {
+        loadJob?.cancel()
+        val p = _state.value.selected
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            val r = withContext(Dispatchers.IO) { runCatching { Store.fetch(c, p) } }
+            _state.update {
+                if (it.selected.id != p.id) it
+                else it.copy(
+                    loading = false, weather = r.getOrNull() ?: it.weather,
+                    error = if (r.isFailure) "Aktualisieren nicht möglich. Bitte Internetverbindung prüfen." else null,
+                )
+            }
+            WeatherWidget.updateAll(c)
+        }
+    }
+
+    fun search(q: String) {
+        searchJob?.cancel()
+        if (q.trim().length < 2) {
+            _state.update { it.copy(results = emptyList(), searchInfo = null) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(350)
+            val r = withContext(Dispatchers.IO) { runCatching { Store.search(q.trim()) } }
+            val list = r.getOrNull().orEmpty()
+            _state.update {
+                it.copy(
+                    results = list,
+                    searchInfo = when {
+                        r.isFailure -> "Suche nicht möglich. Bitte Internetverbindung prüfen."
+                        list.isEmpty() -> "Kein Ort gefunden."
+                        else -> null
+                    },
+                )
+            }
+        }
+    }
+
+    fun add(p: Place) {
+        val all = Store.places(c)
+        if (all.none { it.id == p.id }) Store.savePlaces(c, all + p)
+        search("")
+        select(p.id)
+    }
+
+    fun remove(p: Place) {
+        val rest = Store.places(c).filter { it.id != p.id }
+        if (rest.isEmpty()) return
+        Store.savePlaces(c, rest)
+        Store.clearCache(c, p.id)
+        if (_state.value.selected.id == p.id) select(rest.first().id)
+        else _state.update { it.copy(places = rest) }
+        WeatherWidget.updateAll(c)
+    }
+
+    fun moveUp(p: Place) {
+        val l = Store.places(c).toMutableList()
+        val i = l.indexOfFirst { it.id == p.id }
+        if (i <= 0) return
+        l.add(i - 1, l.removeAt(i))
+        Store.savePlaces(c, l)
+        _state.update { it.copy(places = l) }
+    }
+
+    fun save(s: Settings) {
+        Store.saveSettings(c, s)
+        _state.update { it.copy(settings = s) }
+        RefreshWorker.schedule(c)
+        WeatherWidget.updateAll(c)
+    }
+
+    private fun hasLocationPermission() =
+        ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun locationDenied() = _state.update { it.copy(searchInfo = "Ohne Standortfreigabe geht nur die Ortssuche.") }
+
+    fun locate() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(loading = true, searchInfo = null) }
+            val loc = currentLocation()
+            if (loc == null) {
+                val msg = "Standort nicht gefunden. Ist die Ortung eingeschaltet?"
+                _state.update { it.copy(loading = false, searchInfo = msg, error = msg) }
+                return@launch
+            }
+            val name = withContext(Dispatchers.IO) {
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    Geocoder(c, Locale.GERMAN).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.locality
+                }.getOrNull()
+            }
+            val p = Place(GPS_ID, name ?: "Mein Standort", "Aktueller Standort", loc.latitude, loc.longitude)
+            val all = Store.places(c)
+            Store.savePlaces(c, if (all.any { it.id == GPS_ID }) all.map { if (it.id == GPS_ID) p else it } else listOf(p) + all)
+            Store.select(c, GPS_ID)
+            _state.update { it.copy(places = Store.places(c), selected = p, weather = Store.cached(c, GPS_ID)) }
+            refresh()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun currentLocation(): Location? {
+        if (!hasLocationPermission()) return null
+        val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val provider = listOf("fused", LocationManager.NETWORK_PROVIDER)
+            .firstOrNull { p -> runCatching { lm.isProviderEnabled(p) }.getOrDefault(false) }
+        val fresh = if (provider == null) null else withTimeoutOrNull(12_000) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                val signal = CancellationSignal()
+                cont.invokeOnCancellation { signal.cancel() }
+                runCatching {
+                    LocationManagerCompat.getCurrentLocation(lm, provider, signal, ContextCompat.getMainExecutor(c)) { l: Location? ->
+                        if (cont.isActive) cont.resume(l)
+                    }
+                }.onFailure { if (cont.isActive) cont.resume(null) }
+            }
+        }
+        return fresh ?: lm.getProviders(true)
+            .mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }
+            .maxByOrNull { it.time }
+    }
+}

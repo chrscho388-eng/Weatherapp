@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="0dp" android:layout_height="match_parent" android:orientation="vertical" android:layout_weight="1" android:gravity="center">
+<TextView android:id="@+id/c_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="12sp" android:text="Sa" />
+<ImageView android:id="@+id/c_icon" android:layout_width="28dp" android:layout_height="28dp" android:src="@drawable/wx_partly_day" android:importantForAccessibility="no" android:layout_marginTop="2dp" android:layout_marginBottom="2dp"/>
+<TextView android:id="@+id/c_main" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFFFFFFF" android:textSize="15sp" android:text="5°" android:textStyle="bold"/>
+<TextView android:id="@+id/c_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#E6FFFFFF" android:textSize="12sp" android:text="−2°" android:layout_marginTop="1dp"/>
+<TextView android:id="@+id/c_rain" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:maxLines="1" android:textColor="#FFCBE8FF" android:textSize="11sp" android:text="20 %" android:layout_marginTop="1dp"/>
+</LinearLayout>

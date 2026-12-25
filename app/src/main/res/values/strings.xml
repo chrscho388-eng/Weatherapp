@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Wetter</string>
+    <string name="widget_name">Wetter 6×2</string>
+    <string name="widget_desc">Heute, die nächsten 5 Tage und stündlicher Verlauf</string>
+</resources>
