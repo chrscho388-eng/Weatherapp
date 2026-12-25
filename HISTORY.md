@@ -17,3 +17,10 @@
 - Fehlermeldungen unterscheiden: keine Internetverbindung, Wetterdienst antwortet nicht, interner Fehler (auch bei der Ortssuche)
 - Tests für Speichern/Laden und Fehlermeldungen ergänzt
 - Offen: Test mit echter Open-Meteo-Antwort (Tageslimit der API war erreicht), bisher nachgebaute Antwort
+
+## 2026-12-25: Fehler aus der QA behoben
+- Widget zeichnet sich zu jeder halben und vollen Stunde neu, auch ohne Netz; leeres Widget mit zweizeiligem Text; Einrichtung behält die Auswahl beim Drehen
+- GPS: nach Ortswechsel (über 3 km) kein altes Wetter unter neuem Namen; ohne gefundenen Standort lädt der zuletzt gewählte Ort; frische Daten werden beim Öffnen nicht neu geladen
+- Diagramm: Antippen berücksichtigt den Rand und trifft die richtige Stunde
+- Abruflimit (429): eigener Hinweis, letzte Daten bleiben sichtbar, 30 min keine automatischen Abrufe; abgelehnte Verbindung gilt nicht mehr als „kein Internet“
+- Kleinigkeiten: zurückgestellte Uhr, fehlende Windrichtung, Zwischenspeicher wird in einem Schritt ersetzt; Tests ergänzt

@@ -1,5 +1,6 @@
 package at.chrscho.wetter
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -49,6 +50,8 @@ class WeatherWidget : AppWidgetProvider() {
         if (id != 0 && (intent.action == ACTION_DAYS || intent.action == ACTION_HOURS)) {
             Store.saveWidget(context, id, Store.widget(context, id).copy(hourly = intent.action == ACTION_HOURS))
             render(context, AppWidgetManager.getInstance(context), id)
+        } else if (intent.action == ACTION_TICK) {
+            updateAll(context)
         } else {
             super.onReceive(context, intent)
         }
@@ -57,7 +60,19 @@ class WeatherWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_DAYS = "at.chrscho.wetter.DAYS"
         private const val ACTION_HOURS = "at.chrscho.wetter.HOURS"
+        private const val ACTION_TICK = "at.chrscho.wetter.TICK"
         private const val HOUR_COUNT = 8
+        private const val TICK_MS = 30 * 60_000L
+
+        /** Zeichnet zur nächsten halben oder vollen Stunde neu, auch ohne Netz und ohne das Gerät zu wecken. */
+        private fun scheduleTick(c: Context) {
+            val pi = PendingIntent.getBroadcast(
+                c, 0, Intent(c, WeatherWidget::class.java).setAction(ACTION_TICK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val next = (System.currentTimeMillis() / TICK_MS + 1) * TICK_MS + 1_000
+            c.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, next, pi)
+        }
 
         fun ids(c: Context): IntArray =
             AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, WeatherWidget::class.java))
@@ -68,6 +83,7 @@ class WeatherWidget : AppWidgetProvider() {
         }
 
         fun render(c: Context, m: AppWidgetManager, id: Int) {
+            scheduleTick(c)
             val cfg = Store.widget(c, id)
             val place = Store.widgetPlace(c, id)
             val w = Store.cached(c, place.id)

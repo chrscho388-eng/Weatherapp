@@ -186,6 +186,8 @@ private fun Hourly(s: Settings, hours: List<Hour>, fromNow: Boolean) {
     if (fromNow) Card(content = content) else Column(content = content)
 }
 
+private val CHART_PAD = 12.dp
+
 @Composable
 private fun Chart(hours: List<Hour>, values: List<Float>, unit: String, color: Color, metric: Int) {
     var picked by remember(hours.first().time) { mutableIntStateOf(0) }
@@ -201,16 +203,16 @@ private fun Chart(hours: List<Hour>, values: List<Float>, unit: String, color: C
     Canvas(
         Modifier.fillMaxWidth().height(150.dp).semantics { contentDescription = description }
             .pointerInput(hours) {
-                detectTapGestures { picked = (it.x / size.width * hours.lastIndex).roundToInt().coerceIn(0, hours.lastIndex) }
+                detectTapGestures { picked = nearestPoint(it.x, size.width.toFloat(), CHART_PAD.toPx(), hours.lastIndex) }
             }
             .pointerInput(hours) {
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    picked = (change.position.x / size.width * hours.lastIndex).roundToInt().coerceIn(0, hours.lastIndex)
+                    picked = nearestPoint(change.position.x, size.width.toFloat(), CHART_PAD.toPx(), hours.lastIndex)
                 }
             }
     ) {
-        val pad = 12.dp.toPx()
+        val pad = CHART_PAD.toPx()
         val top = 14.dp.toPx()
         val base = size.height - 24.dp.toPx()
         // Regen immer auf der Skala 0 bis 100 %, sonst auf den Wertebereich gestreckt.

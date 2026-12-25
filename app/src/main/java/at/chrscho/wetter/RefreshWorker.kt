@@ -18,9 +18,12 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val c = applicationContext
         val places = (WeatherWidget.ids(c).map { Store.widgetPlace(c, it) } + Store.selected(c)).distinctBy { it.id }
-        val ok = places.map { runCatching { Store.fetch(c, it) }.isSuccess }.all { it }
+        val errors = if (Store.limitPause(c)) emptyList()
+        else places.mapNotNull { runCatching { Store.fetch(c, it) }.exceptionOrNull() }
         WeatherWidget.updateAll(c)
-        if (ok || runAttemptCount >= 3) Result.success() else Result.retry()
+        // Beim Abruflimit nicht wiederholen, sondern auf den nächsten regulären Abruf warten.
+        val done = errors.isEmpty() || errors.any { it is NetException && it.limit }
+        if (done || runAttemptCount >= 3) Result.success() else Result.retry()
     }
 
     companion object {

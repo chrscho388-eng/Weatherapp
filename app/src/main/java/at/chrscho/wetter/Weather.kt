@@ -37,7 +37,8 @@ data class Weather(
     fun localNow(now: Long = System.currentTimeMillis()): LocalDateTime =
         LocalDateTime.ofEpochSecond(now / 1000 + offsetSec, 0, ZoneOffset.UTC)
 
-    fun isStale(now: Long = System.currentTimeMillis()) = now - fetched > 30 * 60_000L
+    /** Älter als 30 min oder (nach Umstellen der Uhr) scheinbar aus der Zukunft. */
+    fun isStale(now: Long = System.currentTimeMillis()) = now - fetched !in 0..30 * 60_000L
 
     fun nextHours(count: Int, now: Long = System.currentTimeMillis()): List<Hour> {
         val start = localNow(now).truncatedTo(ChronoUnit.HOURS)
@@ -54,7 +55,7 @@ data class Weather(
 
     /** Messwert von jetzt; bei älteren Daten der passende Stundenwert der Vorhersage. */
     fun now(now: Long = System.currentTimeMillis()): Current {
-        if (now - fetched < 90 * 60_000L) return current
+        if (now - fetched in -90 * 60_000L until 90 * 60_000L) return current
         val h = nextHours(1, now).firstOrNull() ?: return current
         return Current(h.temp, h.feels, h.humidity, h.isDay, h.code, null, h.wind, null, null)
     }
@@ -69,7 +70,7 @@ data class Weather(
                 c.getDouble("temperature_2m"), c.optDouble("apparent_temperature", c.getDouble("temperature_2m")),
                 c.optInt("relative_humidity_2m"), c.optInt("is_day", 1) == 1, c.optInt("weather_code"),
                 c.optDouble("pressure_msl").takeUnless { it.isNaN() },
-                c.optDouble("wind_speed_10m", 0.0), c.optInt("wind_direction_10m"),
+                c.optDouble("wind_speed_10m", 0.0), c.optDouble("wind_direction_10m").takeUnless { it.isNaN() }?.roundToInt(),
                 c.optDouble("wind_gusts_10m").takeUnless { it.isNaN() },
             )
             val ht = h.getJSONArray("time")
@@ -161,6 +162,10 @@ data class Settings(
 val WIND_UNITS = listOf("km/h", "m/s", "kn")
 
 fun minus(v: Int) = v.toString().replace('-', '−')
+/** Index des Diagrammpunkts, der x am nächsten liegt. pad = Rand links und rechts. */
+fun nearestPoint(x: Float, width: Float, pad: Float, last: Int): Int =
+    ((x - pad) / (width - 2 * pad).coerceAtLeast(1f) * last).roundToInt().coerceIn(0, last)
+
 fun compass(deg: Int) = listOf("N", "NO", "O", "SO", "S", "SW", "W", "NW")[((deg % 360 + 22.5) / 45).toInt() % 8]
 fun mm(v: Double) = String.format(Locale.GERMAN, "%.1f mm", v)
 

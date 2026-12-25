@@ -15,13 +15,19 @@ import java.net.UnknownHostException
 import java.util.Locale
 
 /** Eigener Ort ("" = Ort der App) und Darstellung eines Widgets. */
-data class WidgetConfig(val compact: Boolean = false, val placeId: String = "", val hourly: Boolean = false)
+data class WidgetConfig(val compact: Boolean = false, val placeId: String = "", val hourly: Boolean = false) :
+    java.io.Serializable
 
-/** Fehler beim Netzabruf. offline = Gerät ohne Verbindung, sonst liegt es am Wetterdienst. */
-class NetException(val offline: Boolean, message: String, cause: Throwable? = null) : IOException(message, cause)
+/** Fehler beim Netzabruf. offline = Gerät ohne Verbindung, limit = zu viele Abrufe, sonst liegt es am Wetterdienst. */
+class NetException(
+    val offline: Boolean, message: String, cause: Throwable? = null, val limit: Boolean = false,
+) : IOException(message, cause)
+
+const val LIMIT_TEXT = "Abruflimit des Wetterdienstes erreicht. Bitte später erneut versuchen."
 
 fun errorText(e: Throwable): String = when {
     e is NetException && e.offline -> "Keine Internetverbindung."
+    e is NetException && e.limit -> LIMIT_TEXT
     e is NetException -> "Der Wetterdienst antwortet nicht. Bitte später erneut versuchen."
     else -> "Interner Fehler (${e.javaClass.simpleName})."
 }
@@ -91,17 +97,25 @@ object Store {
 
     internal fun write(f: File, tmpDir: File, raw: String, fetched: Long) {
         val tmp = File.createTempFile("wetter", null, tmpDir)
-        tmp.writeText(JSONObject().put("t", fetched).put("data", raw).toString())
-        tmp.copyTo(f, overwrite = true)
-        tmp.delete()
+        try {
+            tmp.writeText(JSONObject().put("t", fetched).put("data", raw).toString())
+            // Umbenennen im selben Ordner: Leser sehen nie eine halb geschriebene Datei.
+            if (!tmp.renameTo(f)) tmp.copyTo(f, overwrite = true)
+        } finally {
+            tmp.delete()
+        }
     }
 
     fun clearCache(c: Context, id: String) { file(c, id).delete() }
 
+    /** Nach erreichtem Abruflimit 30 min lang nicht von selbst neu laden. */
+    fun limitPause(c: Context) =
+        System.currentTimeMillis() - prefs(c).getLong("limit", 0) in 0..30 * 60_000L
+
     /** Lädt das Wetter und legt es im Zwischenspeicher ab. Nicht im Hauptthread aufrufen. */
     fun fetch(c: Context, p: Place): Weather {
         val now = System.currentTimeMillis()
-        val raw = get(
+        val raw = try { get(
             "https://api.open-meteo.com/v1/forecast?latitude=${coord(p.lat)}&longitude=${coord(p.lon)}" +
                 "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,pressure_msl," +
                 "wind_speed_10m,wind_direction_10m,wind_gusts_10m" +
@@ -110,9 +124,12 @@ object Store {
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max," +
                 "precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset" +
                 "&timezone=auto&forecast_days=7"
-        )
+        ) } catch (e: NetException) {
+            if (e.limit) prefs(c).edit().putLong("limit", now).apply()
+            throw e
+        }
         val w = Weather.parse(raw, now)
-        write(file(c, p.id), c.cacheDir, raw, now)
+        write(file(c, p.id), c.filesDir, raw, now)
         return w
     }
 
@@ -130,15 +147,21 @@ object Store {
     private fun coord(v: Double) = String.format(Locale.US, "%.4f", v)
 
     internal fun netException(e: IOException) = NetException(
-        e is UnknownHostException || e is ConnectException || e is NoRouteToHostException, e.toString(), e,
+        e is UnknownHostException || e is NoRouteToHostException || e is ConnectException && !refused(e), e.toString(), e,
     )
+
+    /** Der Server ist erreichbar, lehnt die Verbindung aber ab. */
+    private fun refused(e: Throwable) = generateSequence(e) { it.cause }.take(5)
+        .any { it.message.orEmpty().let { m -> "ECONNREFUSED" in m || "refused" in m } }
+
+    internal fun httpError(code: Int) = NetException(false, "HTTP $code", limit = code == 429)
 
     private fun get(url: String): String {
         val con = URL(url).openConnection() as HttpURLConnection
         con.connectTimeout = 15_000
         con.readTimeout = 15_000
         try {
-            if (con.responseCode != 200) throw NetException(false, "HTTP ${con.responseCode}")
+            if (con.responseCode != 200) throw httpError(con.responseCode)
             return con.inputStream.bufferedReader().use { it.readText() }
         } catch (e: NetException) {
             throw e

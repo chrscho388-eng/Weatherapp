@@ -26,6 +26,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
 
+/** Ab dieser Entfernung in Metern gilt der Standort als neuer Ort. */
+private const val MOVED_M = 3_000f
+
 data class UiState(
     val places: List<Place>,
     val selected: Place,
@@ -51,7 +54,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
     /** Beim Öffnen der App: Standort nachziehen und veraltete Daten laden. */
     fun onResume() {
         if (_state.value.selected.id == GPS_ID && hasLocationPermission()) locate()
-        else if (_state.value.weather?.isStale() != false) refresh()
+        else refreshIfStale()
     }
 
     fun select(id: String) {
@@ -61,10 +64,18 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(places = Store.places(c), selected = p, weather = Store.cached(c, id), loading = false, error = null)
         }
-        if (_state.value.weather?.isStale() != false) refresh() else WeatherWidget.updateAll(c)
+        refreshIfStale()
     }
 
-    fun refresh() {
+    /** Lädt nur veraltete Daten neu. note bleibt als Hinweis stehen, wenn kein Fehler dazukommt. */
+    private fun refreshIfStale(note: String? = null) {
+        val stale = _state.value.weather?.isStale() != false
+        if (stale && !Store.limitPause(c)) return refresh(note)
+        _state.update { it.copy(loading = false, error = if (stale) LIMIT_TEXT else note) }
+        WeatherWidget.updateAll(c)
+    }
+
+    fun refresh(note: String? = null) {
         loadJob?.cancel()
         val p = _state.value.selected
         loadJob = viewModelScope.launch {
@@ -74,7 +85,7 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                 if (it.selected.id != p.id) it
                 else it.copy(
                     loading = false, weather = r.getOrNull() ?: it.weather,
-                    error = r.exceptionOrNull()?.let(::errorText),
+                    error = r.exceptionOrNull()?.let(::errorText) ?: note,
                 )
             }
             WeatherWidget.updateAll(c)
@@ -149,7 +160,8 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
             val loc = currentLocation()
             if (loc == null) {
                 val msg = "Standort nicht gefunden. Ist die Ortung eingeschaltet?"
-                _state.update { it.copy(loading = false, searchInfo = msg, error = msg) }
+                _state.update { it.copy(searchInfo = msg) }
+                refreshIfStale(msg)
                 return@launch
             }
             val name = withContext(Dispatchers.IO) {
@@ -158,14 +170,22 @@ class WeatherViewModel(app: Application) : AndroidViewModel(app) {
                     Geocoder(c, Locale.GERMAN).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.locality
                 }.getOrNull()
             }
-            val p = Place(GPS_ID, name ?: "Mein Standort", "Aktueller Standort", loc.latitude, loc.longitude)
             val all = Store.places(c)
+            val old = all.firstOrNull { it.id == GPS_ID }
+            val moved = old == null || distance(old, loc) > MOVED_M
+            // Werte vom alten Standort nicht unter dem neuen Ortsnamen zeigen.
+            if (moved) Store.clearCache(c, GPS_ID)
+            val label = name ?: old?.name?.takeUnless { moved } ?: "Mein Standort"
+            val p = Place(GPS_ID, label, "Aktueller Standort", loc.latitude, loc.longitude)
             Store.savePlaces(c, if (all.any { it.id == GPS_ID }) all.map { if (it.id == GPS_ID) p else it } else listOf(p) + all)
             Store.select(c, GPS_ID)
             _state.update { it.copy(places = Store.places(c), selected = p, weather = Store.cached(c, GPS_ID)) }
-            refresh()
+            refreshIfStale()
         }
     }
+
+    private fun distance(p: Place, l: Location): Float =
+        FloatArray(1).also { Location.distanceBetween(p.lat, p.lon, l.latitude, l.longitude, it) }[0]
 
     @SuppressLint("MissingPermission")
     private suspend fun currentLocation(): Location? {

@@ -20,7 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,7 +35,7 @@ class WidgetConfigActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AppTheme(Store.settings(this@WidgetConfigActivity).theme) {
-                var cfg by remember { mutableStateOf(Store.widget(this@WidgetConfigActivity, id)) }
+                var cfg by rememberSaveable { mutableStateOf(Store.widget(this@WidgetConfigActivity, id)) }
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp)) {
                         Text("Widget einrichten", style = MaterialTheme.typography.headlineSmall)

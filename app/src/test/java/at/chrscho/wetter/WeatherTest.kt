@@ -3,7 +3,10 @@ package at.chrscho.wetter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.nio.file.Files
@@ -65,7 +68,31 @@ class WeatherTest {
             "Der Wetterdienst antwortet nicht. Bitte später erneut versuchen.",
             errorText(Store.netException(SocketTimeoutException())),
         )
+        assertTrue(Store.netException(ConnectException("Network is unreachable")).offline)
+        assertFalse(Store.netException(ConnectException("Connection refused")).offline)
+        assertEquals(LIMIT_TEXT, errorText(Store.httpError(429)))
+        assertFalse(Store.httpError(500).limit)
         assertEquals("Interner Fehler (IOException).", errorText(IOException("Speicher voll")))
+    }
+
+    @Test fun veraltetAuchNachZurueckgestellterUhr() {
+        val w = Weather.parse(json, fetched)
+        assertFalse(w.isStale(fetched + 29 * 60_000L))
+        assertTrue(w.isStale(fetched + 31 * 60_000L))
+        assertTrue(w.isStale(fetched - 60 * 60_000L))
+    }
+
+    @Test fun fehlendeWindrichtungBleibtLeer() {
+        assertEquals(315, Weather.parse(json, fetched).now(fetched).windDir)
+        val ohne = json.replace("\"wind_direction_10m\":315", "\"wind_direction_10m\":null")
+        assertNull(Weather.parse(ohne, fetched).now(fetched).windDir)
+    }
+
+    @Test fun antippenTrifftJedenPunkt() {
+        val (width, pad) = 328f to 12f
+        for (i in 0..23) assertEquals(i, nearestPoint(pad + i * (width - 2 * pad) / 23, width, pad, 23))
+        assertEquals(0, nearestPoint(0f, width, pad, 23))
+        assertEquals(23, nearestPoint(width, width, pad, 23))
     }
 
     @Test fun formate() {
