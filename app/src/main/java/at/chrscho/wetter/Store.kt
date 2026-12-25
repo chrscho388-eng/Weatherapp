@@ -14,9 +14,11 @@ import java.net.URLEncoder
 import java.net.UnknownHostException
 import java.util.Locale
 
-/** Eigener Ort ("" = Ort der App) und Darstellung eines Widgets. */
-data class WidgetConfig(val compact: Boolean = false, val placeId: String = "", val hourly: Boolean = false) :
-    java.io.Serializable
+/** Gezeigter Ort ("" = Ort der App) und Darstellung eines Widgets. followApp = beim Einrichten „Wie in der App“ gewählt. */
+data class WidgetConfig(
+    val compact: Boolean = false, val placeId: String = "", val hourly: Boolean = false,
+    val followApp: Boolean = placeId == "",
+) : java.io.Serializable
 
 /** Fehler beim Netzabruf. offline = Gerät ohne Verbindung, limit = zu viele Abrufe, sonst liegt es am Wetterdienst. */
 class NetException(
@@ -72,20 +74,34 @@ object Store {
         .putInt("interval", s.intervalMin).apply()
 
     fun widget(c: Context, id: Int) = prefs(c).run {
-        WidgetConfig(getBoolean("w${id}_a", false), getString("w${id}_p", "") ?: "", getBoolean("w${id}_h", false))
+        val place = getString("w${id}_p", "") ?: ""
+        WidgetConfig(getBoolean("w${id}_a", false), place, getBoolean("w${id}_h", false), getBoolean("w${id}_f", place == ""))
     }
 
     fun saveWidget(c: Context, id: Int, w: WidgetConfig) = prefs(c).edit()
-        .putBoolean("w${id}_a", w.compact).putString("w${id}_p", w.placeId).putBoolean("w${id}_h", w.hourly).apply()
+        .putBoolean("w${id}_a", w.compact).putString("w${id}_p", w.placeId).putBoolean("w${id}_h", w.hourly)
+        .putBoolean("w${id}_f", w.followApp).apply()
 
     fun deleteWidget(c: Context, id: Int) =
-        prefs(c).edit().remove("w${id}_a").remove("w${id}_p").remove("w${id}_h").apply()
+        prefs(c).edit().remove("w${id}_a").remove("w${id}_p").remove("w${id}_h").remove("w${id}_f").apply()
 
     fun widgetPlace(c: Context, id: Int): Place {
         val pid = widget(c, id).placeId
         if (pid == "") return selected(c)
         val list = widgetPlaces(c)
         return list.firstOrNull { it.id == pid } ?: list.firstOrNull() ?: selected(c)
+    }
+
+    /** Ort nach dem nächsten Tippen auf den Ortsnamen oder null. */
+    fun nextWidgetPlace(c: Context, id: Int): Place? {
+        val app = if (widget(c, id).followApp) selected(c) else null
+        return nextPlace(widgetCycle(widgetPlaces(c), app), widgetPlace(c, id).id)
+    }
+
+    /** Wechselt das Widget zum nächsten Ort. Steht der nicht in der Liste, ist es der Ort der App. */
+    fun showNext(c: Context, id: Int): Place? = nextWidgetPlace(c, id)?.also { next ->
+        val listed = widgetPlaces(c).any { it.id == next.id }
+        saveWidget(c, id, widget(c, id).copy(placeId = if (listed) next.id else ""))
     }
 
     /** Orte, zwischen denen die Widgets wechseln. Beim ersten Mal alle gespeicherten Orte. */

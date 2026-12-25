@@ -20,8 +20,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val c = applicationContext
         val shown = WeatherWidget.ids(c).map { Store.widgetPlace(c, it) }
         // Alle gespeicherten Orte, damit der Wechsel im Widget sofort und auch offline klappt.
+        // Sofortabruf und Wiederholungen laden nur, was noch fehlt oder veraltet ist.
+        val staleOnly = inputData.getBoolean(STALE_ONLY, false) || runAttemptCount > 0
         val places = (shown + Store.selected(c) + Store.widgetPlaces(c) + Store.places(c)).distinctBy { it.id }
-            .filter { !inputData.getBoolean(STALE_ONLY, false) || Store.cached(c, it.id)?.isStale() != false }
+            .filter { !staleOnly || Store.cached(c, it.id)?.isStale() != false }
         val errors = mutableListOf<Throwable>()
         for (p in places) {
             if (isStopped || Store.limitPause(c)) break

@@ -43,3 +43,4 @@
 - Einstellungen › Orte im Widget: eigene Liste für alle Widgets, sortieren, entfernen, hinzufügen; Startwert sind alle gespeicherten Orte
 - Hintergrundabruf lädt alle gespeicherten Orte, der Sofortabruf nur veraltete
 - Umschalter heißt „Tage | Std.“
+- Folgt ein Widget der App, bleibt deren gewählter Ort beim Durchtippen erreichbar, auch wenn er nicht in der Widget-Liste steht; Wiederholungen nach Fehlern laden nur Veraltetes

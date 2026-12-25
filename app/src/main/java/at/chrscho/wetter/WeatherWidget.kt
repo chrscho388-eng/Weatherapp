@@ -57,8 +57,7 @@ class WeatherWidget : AppWidgetProvider() {
             Store.saveWidget(context, id, Store.widget(context, id).copy(hourly = intent.action == ACTION_HOURS))
             render(context, AppWidgetManager.getInstance(context), id)
         } else if (id != 0 && intent.action == ACTION_NEXT) {
-            val next = nextPlace(Store.widgetPlaces(context), Store.widgetPlace(context, id).id) ?: return
-            Store.saveWidget(context, id, Store.widget(context, id).copy(placeId = next.id))
+            val next = Store.showNext(context, id) ?: return
             render(context, AppWidgetManager.getInstance(context), id)
             if (Store.cached(context, next.id)?.isStale() != false) RefreshWorker.runNow(context)
         } else if (intent.action == ACTION_TICK) {
@@ -103,7 +102,7 @@ class WeatherWidget : AppWidgetProvider() {
                 c, id, Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE, place.id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val next = nextPlace(Store.widgetPlaces(c), place.id)
+            val next = Store.nextWidgetPlace(c, id)
             val change = if (next == null) open else toggle(c, id, ACTION_NEXT)
             val days = w?.nextDays().orEmpty()
             if (w == null || days.isEmpty()) {

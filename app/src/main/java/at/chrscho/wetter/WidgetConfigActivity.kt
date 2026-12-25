@@ -49,7 +49,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         }
                         Button(
                             onClick = {
-                                Store.saveWidget(this@WidgetConfigActivity, id, cfg)
+                                Store.saveWidget(this@WidgetConfigActivity, id, cfg.copy(followApp = cfg.placeId == ""))
                                 WeatherWidget.render(this@WidgetConfigActivity, AppWidgetManager.getInstance(this@WidgetConfigActivity), id)
                                 RefreshWorker.schedule(this@WidgetConfigActivity)
                                 RefreshWorker.runNow(this@WidgetConfigActivity)

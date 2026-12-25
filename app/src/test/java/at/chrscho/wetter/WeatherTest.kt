@@ -113,6 +113,15 @@ class WeatherTest {
         assertNull(nextPlace(emptyList(), "a"))
     }
 
+    @Test fun ortDerAppBleibtBeimWechselnErreichbar() {
+        val (a, b, x) = listOf("a", "b", "x").map { Place(it, it, "", 0.0, 0.0) }
+        assertEquals(listOf(a, b), widgetCycle(listOf(a, b), null))
+        assertEquals(listOf(a, b), widgetCycle(listOf(a, b), b))
+        val cycle = widgetCycle(listOf(a), x)
+        assertEquals("a", nextPlace(cycle, "x")?.id)
+        assertEquals("x", nextPlace(cycle, "a")?.id)
+    }
+
     @Test fun formate() {
         assertEquals("−3°", Settings().temp(-2.6))
         assertEquals("37°", Settings(fahrenheit = true).temp(3.0))

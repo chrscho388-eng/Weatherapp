@@ -15,6 +15,10 @@ const val GPS_ID = "gps"
 
 data class Place(val id: String, val name: String, val region: String, val lat: Double, val lon: Double)
 
+/** Liste zum Durchtippen. app = Ort der App, wenn das Widget ihm folgt; fehlt er in der Liste, kommt er davor. */
+fun widgetCycle(list: List<Place>, app: Place?): List<Place> =
+    if (app == null || list.any { it.id == app.id }) list else listOf(app) + list
+
 /** Nächster Ort nach current, reihum. null, wenn es nichts zu wechseln gibt. */
 fun nextPlace(list: List<Place>, current: String): Place? {
     if (list.isEmpty()) return null
