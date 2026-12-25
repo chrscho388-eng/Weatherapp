@@ -7,7 +7,13 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 
@@ -116,7 +122,7 @@ class WeatherWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.w_rain, "Regen ${days[0].rainProb} %")
                 v.setViewVisibility(R.id.w_rain, if (height >= 135) View.VISIBLE else View.GONE)
                 val count = ((width - 108) / 27).coerceIn(4, HOUR_COUNT)
-                fillHours(c, v, R.id.w_hours, w, s, count, small = true)
+                fillHours(c, v, R.id.w_hours, w, s, count, small = true, rain = false)
                 fillDays(c, v, R.id.w_days, days.drop(1), w, s, small = true, rain = height >= 185, sub = height >= 150)
             } else {
                 v.setTextViewText(R.id.w_info, "${codeText(now.code)} · ${hm(w.localNow(w.fetched))}")
@@ -128,11 +134,11 @@ class WeatherWidget : AppWidgetProvider() {
                 v.setTextColor(R.id.w_thours, if (cfg.hourly) on else off)
                 v.setOnClickPendingIntent(R.id.w_tdays, toggle(c, id, ACTION_DAYS))
                 v.setOnClickPendingIntent(R.id.w_thours, toggle(c, id, ACTION_HOURS))
-                val small = height < 140
+                val rain = height >= 110
                 if (cfg.hourly) {
-                    fillHours(c, v, R.id.w_cols, w, s, ((width - 24) / 36).coerceIn(5, HOUR_COUNT), small)
+                    fillHours(c, v, R.id.w_cols, w, s, ((width - 24) / 36).coerceIn(5, HOUR_COUNT), small = false, rain = rain)
                 } else {
-                    fillDays(c, v, R.id.w_cols, days, w, s, small, rain = height >= 155, sub = true)
+                    fillDays(c, v, R.id.w_cols, days, w, s, small = false, rain = rain, sub = true)
                 }
             }
             m.updateAppWidget(id, v)
@@ -144,23 +150,39 @@ class WeatherWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        /** Höchstwert fett, Tiefstwert kleiner und heller daneben. */
+        private fun highLow(high: String, low: String?): CharSequence = SpannableStringBuilder(high).apply {
+            setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (low != null) {
+                val start = length
+                append(" ").append(low)
+                setSpan(RelativeSizeSpan(.8f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(ForegroundColorSpan(0xCCFFFFFF.toInt()), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+
         private fun column(c: Context, small: Boolean, label: String, icon: Int, main: String, sub: String?, rain: String?) =
             RemoteViews(c.packageName, if (small) R.layout.widget_col_small else R.layout.widget_col).apply {
                 setTextViewText(R.id.c_label, label)
                 setImageViewResource(R.id.c_icon, icon)
-                setTextViewText(R.id.c_main, main)
-                setViewVisibility(R.id.c_sub, if (sub == null) View.GONE else View.VISIBLE)
-                setTextViewText(R.id.c_sub, sub ?: "")
+                if (small) {
+                    setTextViewText(R.id.c_main, main)
+                    setViewVisibility(R.id.c_sub, if (sub == null) View.GONE else View.VISIBLE)
+                    setTextViewText(R.id.c_sub, sub ?: "")
+                } else {
+                    setTextViewText(R.id.c_main, highLow(main, sub))
+                }
                 setViewVisibility(R.id.c_rain, if (rain == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.c_rain, rain ?: "")
             }
 
-        private fun fillHours(c: Context, v: RemoteViews, target: Int, w: Weather, s: Settings, count: Int, small: Boolean) {
+        private fun fillHours(
+            c: Context, v: RemoteViews, target: Int, w: Weather, s: Settings, count: Int, small: Boolean, rain: Boolean,
+        ) {
             v.removeAllViews(target)
             w.nextHours(count).forEachIndexed { i, h ->
                 val label = if (i == 0) "Jetzt" else "%02d".format(h.time.hour)
-                val rain = if (small) null else "${h.rainProb} %"
-                v.addView(target, column(c, small, label, iconOf(h.code, h.isDay), s.temp(h.temp), null, rain))
+                v.addView(target, column(c, small, label, iconOf(h.code, h.isDay), s.temp(h.temp), null, if (rain) "${h.rainProb} %" else null))
             }
         }
 

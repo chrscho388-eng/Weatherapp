@@ -30,3 +30,8 @@
 - Neue Berechtigung REQUEST_INSTALL_PACKAGES, FileProvider für die geladene APK
 - Push auf main testet und baut nur noch (APK als Artefakt); Release nur per workflow_dispatch nach bestandener QA und Testfällen
 - Standort: Suche bricht nach der ersten Freigabe nicht mehr ab; ein laufender Hintergrundabruf speichert nach einem Ortswechsel keine Werte vom alten Ort
+
+## 2026-12-25: Widget „Umschaltbar“ nutzt den Platz (Variante 1)
+- Spalten füllen die ganze Höhe: Zeilen mit Gewichten, Schrift passt sich an (autoSize), auch wenn der Launcher das Widget skaliert
+- Tage: Höchst- und Tiefstwert nebeneinander, darunter Regenwahrscheinlichkeit; Stündlich: acht Stunden mit Regenwahrscheinlichkeit (ab 110 dp Höhe)
+- Kopfzeile etwas größer; Ansicht „Kompakt“ unverändert
